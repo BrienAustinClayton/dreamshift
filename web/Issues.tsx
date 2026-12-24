@@ -12,6 +12,7 @@
 import { ariaKeys } from "./keys.ts";
 import { DatePick, TimePick } from "./DatePick.tsx";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { agoText } from "./ago.ts";
 import { api, nowText, type Issue, type IssueFields, type IssueGroup, type IssueList, type IssueStatus, type Task } from "./api.ts";
 import { fold, hasFolded } from "./find.ts";
@@ -609,7 +610,8 @@ export function IssuesPage({ tasks, tasksLoaded = true, multi, onOpenTask, flash
       setAddingAt(`lane:${lane}`);
       return;
     }
-    setQuickOpen(true);
+    // At once: from ⇧T (a custom event, not a key press to React) the row would be drawn only after the focus below.
+    flushSync(() => setQuickOpen(true));
     setTimeout(() => addRef.current?.focus(), 0);
   };
 

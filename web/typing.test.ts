@@ -55,6 +55,30 @@ test('Esc in a new group or tag field reaches the field, with the To-dos page\'s
   assert.deepEqual(press({}), ['stop', 'blur'], 'any other field: the page leaves it');
 });
 
+test('New to-do on the To-dos page: the row is there when it takes the focus, also from ⇧T', () => {
+  // The page's real opener (Issues.tsx), with React drawing later, as it does for a custom event.
+  const src = readFileSync(new URL('./Issues.tsx', import.meta.url), 'utf8');
+  const from = src.indexOf('openQuickRef.current = () => {');
+  const code = src.slice(from, src.indexOf('const openInlineAdd', from));
+  const did: string[] = [];
+  const addRef: { current: { focus(): void } | null } = { current: null };
+  let draw = () => {};
+  const scope = {
+    openQuickRef: { current: () => {} },
+    addRef,
+    quickAddHow: () => 'backlog',
+    team: false,
+    who: 'all',
+    simple: true,
+    setQuickOpen: () => (draw = () => (addRef.current = { focus: () => did.push('focus') })),
+    flushSync: (fn: () => void) => (fn(), draw()),
+    setTimeout: (fn: () => void) => fn(),
+  };
+  new Function(...Object.keys(scope), stripTypeScriptTypes(code))(...Object.values(scope));
+  scope.openQuickRef.current();
+  assert.deepEqual(did, ['focus']);
+});
+
 test('text fields, selects, editable text and the terminal are fields', () => {
   for (const el of [new El('INPUT', body), new El('TEXTAREA', body), new El('SELECT', body), new El('DIV', body, '', { contenteditable: 'true' }), new El('SPAN', new El('DIV', body, 'term'))])
     assert.equal(inField(el as unknown as Element), true, el.tagName);
