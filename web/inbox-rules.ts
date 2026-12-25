@@ -37,6 +37,11 @@ export type ReplyEdit = { text: string; dirty: boolean };
 export function replyAfterSave(current: ReplyEdit, submitted: ReplyEdit, saved: string): ReplyEdit {
   return current === submitted ? { text: saved, dirty: false } : current;
 }
+/** The typed reply that leaving its conversation must still save; null when nothing is typed or a save already has it
+ *  (a second one could land after Archive and bring the conversation back). */
+export function replyToKeep(current: ReplyEdit, saving: ReplyEdit | null): { draft: string | null } | null {
+  return current.dirty && current !== saving ? { draft: current.text.trim() ? current.text : null } : null;
+}
 
 export type InboxDraft = {
   text: string;

@@ -27,7 +27,7 @@ test("initials and a steady colour", () => {
   assert.equal(avatarHue("Mara"), avatarHue("mara"));
 });
 
-import { replyAfterSave } from "./inbox-rules.ts";
+import { replyAfterSave, replyToKeep } from "./inbox-rules.ts";
 test("a blur save only marks the submitted reply clean", () => {
   const sent = { text: "First", dirty: true };
   const next = { text: "First and second", dirty: true };
@@ -197,4 +197,13 @@ test("a failed first message goes back only to its own conversation", () => {
   assert.equal(b.get("a")?.sent, "Ask A");
   const linked = firstMessages(b, { id: "a", value: null });
   assert.deepEqual([...linked.keys()], ["b"]);
+});
+
+test("leaving a conversation keeps the typed reply once", () => {
+  const typed = { text: "Prices attached", dirty: true };
+  assert.deepEqual(replyToKeep(typed, null), { draft: "Prices attached" });
+  assert.equal(replyToKeep(typed, typed), null, "its save is under way");
+  assert.deepEqual(replyToKeep({ ...typed }, typed), { draft: "Prices attached" }, "typed again after that save");
+  assert.deepEqual(replyToKeep({ text: " ", dirty: true }, null), { draft: null }, "an emptied reply removes the draft");
+  assert.equal(replyToKeep({ text: "From the agent", dirty: false }, null), null);
 });

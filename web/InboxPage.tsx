@@ -36,6 +36,7 @@ import {
   previewText,
   readable,
   replyAfterSave,
+  replyToKeep,
   threadOrder,
   viewThreads,
   sourceCounts,
@@ -1321,6 +1322,9 @@ export function InboxThreadPane(props: {
   const [reply, setReply] = useState({ text: "", dirty: false });
   const { text: draft, dirty } = reply;
   const editReply = (text: string) => setReply({ text, dirty: true });
+  // What the reply box holds now, for the save when the conversation goes (below).
+  const typed = useRef(reply);
+  typed.current = reply;
   const [snoozing, setSnoozing] = useState(false);
   const hiddenVer = useHiddenVersion();
   // Messages the person clicked open (folded ones), per thread.
@@ -1576,7 +1580,10 @@ export function InboxThreadPane(props: {
     // Slack: "@Name" of a known person goes out as a real mention, &, < and > escaped as Slack wants.
     const body = { text: isSlack ? toSlackText(text, mentionPool(slack, slackMembers.current)) : text, ...how };
     const rem = remind;
-    setReply({ text: "", dirty: false });
+    // Also in the ref: sending the last conversation closes this page before it renders again, and the sent text must
+    // not be saved as a draft.
+    typed.current = { text: "", dirty: false };
+    setReply(typed.current);
     setCompose({ mode: "all" });
     setBroadcast(false);
     setRemind(null);
@@ -1587,16 +1594,39 @@ export function InboxThreadPane(props: {
     );
     goNext();
   }, [t, draft, flash, tr, compose, fwdText, isMail, full, mail, source?.channel, isSlack, broadcast, slack, remind, goNext]);
+  // The edit a save is under way for.
+  const saving = useRef<typeof reply | null>(null);
   const saveDraft = useCallback(() => {
     if (!t || !dirty) return;
+    saving.current = reply;
     const old = t.draft?.text ?? null;
     undoable(tr("Edited the draft of {name}", { name: quote(t.subject || who(t)) }), () => api.inboxEditThread(t.id, { draft: draft.trim() ? draft : null }), () =>
       api.inboxEditThread(t.id, { draft: old }),
     ).then(
       (saved) => setReply((current) => replyAfterSave(current, reply, saved.draft?.text ?? "")),
-      (e: Error) => flash(e.message),
+      (e: Error) => {
+        if (saving.current === reply) saving.current = null;
+        flash(e.message);
+      },
     );
   }, [t, reply, dirty, draft, flash, tr]);
+  // Back, a reload or a closed tab does not blur the reply box: what is typed is saved when its conversation goes.
+  // Set after the cleanup below runs, so on a switch it still saves to the conversation the text was typed in.
+  const saveTyped = useRef(saveDraft);
+  useEffect(() => {
+    saveTyped.current = saveDraft;
+  }, [saveDraft]);
+  useEffect(() => {
+    const away = () => {
+      const left = replyToKeep(typed.current, null);
+      if (left) api.inboxDraftOnLeave(id, left);
+    };
+    window.addEventListener("pagehide", away);
+    return () => {
+      window.removeEventListener("pagehide", away);
+      if (replyToKeep(typed.current, saving.current)) saveTyped.current();
+    };
+  }, [id]);
   const done = useCallback(() => {
     if (!t) return;
     hideThread(t);
